@@ -1,10 +1,10 @@
 import os
 import shutil
-import urllib
-import tarfile
+import glob
 from torchvision.transforms import Compose, CenterCrop, ToTensor, Resize
 
-from .common import DatasetFolder
+from .common import BSDS500_URL, DatasetFolder
+from .utils import download_and_extract_archive
 
 
 class BSDS500(object):
@@ -12,22 +12,19 @@ class BSDS500(object):
         self,
         scale_factor=2,
         image_size=256,
-        data_dir=None,
-        color_space="RGB"
+        data_dir=os.path.join(os.getcwd(), 'data'),
+        color_space='RGB'
     ):
         self.scale_factor = scale_factor
         self.image_size = image_size
-        self.data_dir = data_dir
+        self.root_dir = os.path.join(data_dir, 'BSDS500')
         self.color_space = color_space
-        self.extensions = ["jpg"]
-        self.url = "http://www.eecs.berkeley.edu/Research/Projects/CS/vision/grouping/BSR/BSR_bsds500.tgz"
-
-        if self.data_dir is None:
-            self.data_dir = os.path.join(os.getcwd(), "data")
+        self.extensions = ['.jpg']
+        self.url = BSDS500_URL
 
         self.crop_size = self.image_size - (self.image_size % self.scale_factor)
 
-        self.root_dir = self.download()
+        self.download(data_dir)
 
         self.input_transform = Compose(
             [
@@ -39,43 +36,23 @@ class BSDS500(object):
 
         self.target_transform = Compose([CenterCrop(self.crop_size), ToTensor()])
 
-    def download(self):
+    def download(self, data_dir):
 
-        output_dir = os.path.join(self.data_dir, "BSDS500/images")
+        if not os.path.exists(data_dir):
+            os.mkdir(data_dir)
 
-        if not os.path.exists(self.data_dir):
-            os.makedirs(self.data_dir)
+        if not os.path.exists(self.root_dir):
+            os.makedirs(self.root_dir)
+            
+            download_and_extract_archive(self.url, data_dir, remove_finished=True)
 
-        if not os.path.exists(output_dir):
-            os.makedirs(output_dir)
-            print("downloading url ", self.url)
-
-            data = urllib.request.urlopen(self.url)
-
-            file_path = os.path.join(self.data_dir, os.path.basename(self.url))
-            with open(file_path, "wb") as f:
-                f.write(data.read())
-
-            print("Extracting data")
-            with tarfile.open(file_path) as tar:
-                for item in tar:
-                    tar.extract(item, self.data_dir)
-
-            os.remove(file_path)
-
-            # Grab only the image sets
-            image_dir = os.path.join(self.data_dir, "BSR/BSDS500/data/images/")
-
-            for dataset in ['train', 'val', 'test']:
-                shutil.copytree(
-                    src=os.path.join(image_dir, dataset),
-                    dst=os.path.join(output_dir, dataset)
-                    )
-                os.remove(os.path.join(output_dir, dataset, 'Thumbs.db'))
+            # Tidy up
+            for d in ['train', 'val', 'test']:
+                shutil.move(src=os.path.join(data_dir, 'BSR/BSDS500/data/images', d),
+                            dst=self.root_dir)
+                os.remove(os.path.join(self.root_dir, d, 'Thumbs.db'))
                 
-            shutil.rmtree(os.path.join(self.data_dir, 'BSR'))
-
-        return output_dir
+            shutil.rmtree(os.path.join(data_dir, 'BSR'))
 
     def get_dataset(self, set_type='train'):
 
